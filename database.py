@@ -1,67 +1,109 @@
 import sqlite3
+import random
+import string
 
-DB_NAME = "bot_users.db"
-
+DB_NAME = "bot_data.db"
 
 def init_db():
-    """Baza va foydalanuvchilar jadvalini yaratish"""
     conn = sqlite3.connect(DB_NAME)
-    cursor = conn.cursor()
-
-    # Foydalanuvchilar jadvali
-    cursor.execute('''
+    c = conn.cursor()
+    c.execute('''
         CREATE TABLE IF NOT EXISTS users (
             user_id INTEGER PRIMARY KEY,
             first_name TEXT,
             lang TEXT,
-            status TEXT DEFAULT 'idle',  -- idle, searching, chatting
-            partner_id INTEGER DEFAULT NULL
+            status TEXT,
+            partner_id INTEGER
         )
     ''')
-
+    c.execute('''
+        CREATE TABLE IF NOT EXISTS rooms (
+            code TEXT PRIMARY KEY,
+            creator_id INTEGER,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+    ''')
     conn.commit()
     conn.close()
-    print("💾 Ma'lumotlar bazasi muvaffaqiyatli tayyorlandi!")
 
-
-def add_or_update_user(user_id, first_name, lang):
-    """Foydalanuvchi tilni tanlaganda bazaga yozish yoki yangilash"""
+def add_user(user_id, first_name):
     conn = sqlite3.connect(DB_NAME)
-    cursor = conn.cursor()
-
-    cursor.execute('''
-        INSERT INTO users (user_id, first_name, lang, status, partner_id)
-        VALUES (?, ?, ?, 'idle', NULL)
-        ON CONFLICT(user_id) DO UPDATE SET lang=?, status='idle', partner_id=NULL
-    ''', (user_id, first_name, lang, lang))
-
+    c = conn.cursor()
+    c.execute("INSERT OR IGNORE INTO users (user_id, first_name) VALUES (?, ?)", (user_id, first_name))
     conn.commit()
     conn.close()
 
+def set_lang(user_id, lang):
+    conn = sqlite3.connect(DB_NAME)
+    c = conn.cursor()
+    c.execute("UPDATE users SET lang=? WHERE user_id=?", (lang, user_id))
+    conn.commit()
+    conn.close()
 
 def set_status(user_id, status, partner_id=None):
-    """Foydalanuvchi holatini o'zgartirish (searching, chatting, idle)"""
     conn = sqlite3.connect(DB_NAME)
-    cursor = conn.cursor()
-    cursor.execute('UPDATE users SET status=?, partner_id=? WHERE user_id=?', (status, partner_id, user_id))
+    c = conn.cursor()
+    c.execute("UPDATE users SET status=?, partner_id=? WHERE user_id=?", (status, partner_id, user_id))
     conn.commit()
     conn.close()
 
-
-def find_partner(user_id, my_lang):
-    """Suhbatdosh qidirish: o'zi bo'lmagan va boshqa tildagi 'searching' holatdagi odamni topish"""
+def get_user(user_id):
     conn = sqlite3.connect(DB_NAME)
-    cursor = conn.cursor()
-
-    # Bizga qarama-qarshi tilni aniqlaymiz
-    target_lang = "🇨🇳 Xitoycha" if my_lang == "🇺🇿 Uzbekcha" else "🇺🇿 Uzbekcha"
-
-    cursor.execute('''
-        SELECT user_id, first_name FROM users 
-        WHERE lang=? AND status='searching' AND user_id!=? 
-        LIMIT 1
-    ''', (target_lang, user_id))
-
-    partner = cursor.fetchone()
+    c = conn.cursor()
+    c.execute("SELECT first_name, lang, status, partner_id FROM users WHERE user_id=?", (user_id,))
+    res = c.fetchone()
     conn.close()
-    return partner  # (partner_id, partner_name) qaytadi yoki None
+    return res
+
+# ---------- KOD ORQALI ULASH ----------
+def create_room(user_id):
+    # 3 xonali kod
+    code = ''.join(random.choices(string.digits, k=3))
+    conn = sqlite3.connect(DB_NAME)
+    c = conn.cursor()
+    # Eski kodlarni o'chiramiz (1 kundan eski)
+    c.execute("DELETE FROM rooms WHERE datetime(created_at) < datetime('now', '-1 day')")
+    c.execute("INSERT INTO rooms (code, creator_id) VALUES (?, ?)", (code, user_id))
+    # Yaratuvchini 'waiting_code' holatiga o'tkazamiz
+    c.execute("UPDATE users SET status='waiting_code', partner_id=NULL WHERE user_id=?", (user_id,))
+    conn.commit()
+    conn.close()
+    return code
+
+def join_room(user_id, code):
+    conn = sqlite3.connect(DB_NAME)
+    c = conn.cursor()
+    c.execute("SELECT creator_id FROM rooms WHERE code=?", (code,))
+    res = c.fetchone()
+    if not res:
+        conn.close()
+        return None
+    creator_id = res[0]
+    if creator_id == user_id:
+        conn.close()
+        return None  # o'z xonasiga o'zi kira olmaydi
+    # Ikkala foydalanuvchini bog'laymiz (oldingi holatlar tozalangan bo'lishi kerak)
+    c.execute("UPDATE users SET status='chatting', partner_id=? WHERE user_id=?", (creator_id, user_id))
+    c.execute("UPDATE users SET status='chatting', partner_id=? WHERE user_id=?", (user_id, creator_id))
+    c.execute("DELETE FROM rooms WHERE code=?", (code,))
+    conn.commit()
+    conn.close()
+    return creator_id
+
+def unpair(user_id):
+    """
+    Foydalanuvchini va uning sherigini chat holatidan chiqaradi.
+    Agar foydalanuvchi hech kim bilan bog'lanmagan bo'lsa, faqat o'zini tozalaydi.
+    """
+    conn = sqlite3.connect(DB_NAME)
+    c = conn.cursor()
+    c.execute("SELECT partner_id FROM users WHERE user_id=?", (user_id,))
+    res = c.fetchone()
+    if res and res[0]:
+        partner_id = res[0]
+        c.execute("UPDATE users SET status='idle', partner_id=NULL WHERE user_id=?", (user_id,))
+        c.execute("UPDATE users SET status='idle', partner_id=NULL WHERE user_id=?", (partner_id,))
+    else:
+        c.execute("UPDATE users SET status='idle', partner_id=NULL WHERE user_id=?", (user_id,))
+    conn.commit()
+    conn.close()
