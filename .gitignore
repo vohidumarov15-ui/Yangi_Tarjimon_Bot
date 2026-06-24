@@ -7,4 +7,4 @@ bot_data.db
 bot_users.db
 __pycache__/
 venv/
-.idea/
+.idea/"yangi_bot_kalit.pem" 
