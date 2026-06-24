@@ -1,4 +1,10 @@
+# Maxfiy fayllar
+*.pem
+*.key
+*.crt
 .env
-venv/
+bot_data.db
+bot_users.db
 __pycache__/
-*.db
+venv/
+.idea/
