@@ -3,9 +3,19 @@
 *.key
 *.crt
 .env
-bot_data.db
-bot_users.db
+.env.*
+
+# Baza fayllari (WAL rejimida -wal va -shm ham paydo bo'ladi)
+*.db
+*.db-wal
+*.db-shm
+
+# Loglar
+*.log
+
+# Python va muhit
 __pycache__/
-venv/
-.idea/"yangi_bot_kalit.pem" 
-yangi_bot_kalit.pem 
+.venv/
+
+# PyCharm
+.idea/
