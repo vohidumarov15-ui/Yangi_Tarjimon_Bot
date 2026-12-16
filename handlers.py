@@ -11,6 +11,7 @@ from telebot.types import (
 
 import database as db
 from utils import send_ad, translate_text, voice_to_text, text_to_voice, detect_lang
+from promo import add_promo, send_promo
 
 BTN_UZ = "🇺🇿 Uzbekcha"
 BTN_ZH = "🇨🇳 Xitoycha"
@@ -361,6 +362,7 @@ def send_my_link(bot, user_id, note=""):
     share_url = f"https://t.me/share/url?url={quote(link, safe='')}&text={quote(share_text)}"
     markup = InlineKeyboardMarkup()
     markup.add(InlineKeyboardButton("📤 Havolani yuborish / 发送链接", url=share_url))
+    markup = add_promo(markup)
     bot.send_message(
         user_id,
         f"{note}🔗 Sizning doimiy havolangiz / 您的永久链接:\n{link}\n\n"
@@ -426,6 +428,7 @@ def register_handlers(bot):
                 "👋 您好！点击「我的链接」发送您的链接。更换语言：/lang",
                 reply_markup=main_menu()
             )
+            send_promo(bot, user_id)
         else:
             ask_language(user_id)
 
@@ -463,6 +466,7 @@ def register_handlers(bot):
             "📝 文字和语音消息会自动翻译。",
             reply_markup=main_menu()
         )
+        send_promo(bot, user_id)
 
     # ---------- Eski tugmalar ----------
     @bot.message_handler(func=lambda m: m.text in OLD_BUTTONS)

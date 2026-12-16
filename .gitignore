@@ -19,3 +19,5 @@ __pycache__/
 
 # PyCharm
 .idea/
+*.bak
+promo_tarjimon.py
